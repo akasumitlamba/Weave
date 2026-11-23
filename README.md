@@ -6,6 +6,9 @@ Offline handwriting notebook for the TCL TAB 10s (passive capacitive stylus).
 Native Kotlin + Android Views with a custom Canvas ink path. No login, ads,
 analytics, cloud, OCR, or network permission.
 
+**Status:** Milestone stack PR 01–24 is on `main`. Owner: [akasumitlamba](https://github.com/akasumitlamba).
+Quick build: `./gradlew assembleDebug testDebugUnitTest lintDebug`
+
 ## Toolchain (pinned)
 
 | Component | Version |
