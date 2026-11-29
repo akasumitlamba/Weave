@@ -9,7 +9,8 @@ import kotlin.math.hypot
  */
 sealed class EditorCommand {
     data class AddStroke(val stroke: StrokeRecord) : EditorCommand()
-    data class EraseStroke(val stroke: StrokeRecord) : EditorCommand()
+    /** [index] is the list position before removal so undo can restore z-order. */
+    data class EraseStroke(val stroke: StrokeRecord, val index: Int = -1) : EditorCommand()
     data class ReplaceStroke(val before: StrokeRecord, val after: StrokeRecord) : EditorCommand()
 }
 
@@ -82,6 +83,23 @@ object StrokeEraser {
             if (strokeHits(s, xMm, yMm, radiusMm)) return s
         }
         return null
+    }
+
+    /**
+     * Whole-stroke hits along an eraser path (samples every point), newest-first, unique by id.
+     */
+    fun hitTestPath(
+        strokes: List<StrokeRecord>,
+        path: List<com.weave.notebook.model.StrokeSample>,
+        radiusMm: Float
+    ): List<StrokeRecord> {
+        if (path.isEmpty()) return emptyList()
+        val hits = LinkedHashMap<String, StrokeRecord>()
+        for (sample in path) {
+            val hit = hitTest(strokes, sample.xMm, sample.yMm, radiusMm) ?: continue
+            hits.putIfAbsent(hit.strokeId, hit)
+        }
+        return hits.values.toList()
     }
 
     private fun strokeHits(stroke: StrokeRecord, x: Float, y: Float, radius: Float): Boolean {

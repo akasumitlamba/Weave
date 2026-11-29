@@ -58,7 +58,8 @@
             android:layout_width="wrap_content"
             android:layout_height="@dimen/min_touch_target"
             android:minWidth="@dimen/min_touch_target"
-            android:text="@string/undo" />
+            android:text="@string/undo"
+            android:contentDescription="@string/undo" />
 
         <Button
             android:id="@+id/redoButton"
@@ -66,7 +67,8 @@
             android:layout_height="@dimen/min_touch_target"
             android:layout_marginStart="4dp"
             android:minWidth="@dimen/min_touch_target"
-            android:text="@string/redo" />
+            android:text="@string/redo"
+            android:contentDescription="@string/redo" />
 
         <Button
             android:id="@+id/pagesButton"
@@ -74,7 +76,8 @@
             android:layout_height="@dimen/min_touch_target"
             android:layout_marginStart="4dp"
             android:minWidth="@dimen/min_touch_target"
-            android:text="@string/pages" />
+            android:text="@string/pages"
+            android:contentDescription="@string/pages" />
 
         <Button
             android:id="@+id/exportButton"
@@ -82,7 +85,8 @@
             android:layout_height="@dimen/min_touch_target"
             android:layout_marginStart="4dp"
             android:minWidth="@dimen/min_touch_target"
-            android:text="@string/export" />
+            android:text="@string/export"
+            android:contentDescription="@string/export" />
     </LinearLayout>
 
     <LinearLayout

@@ -120,7 +120,7 @@ class RawInkPipeline(
     }
 
     private fun commitProvisional(): StrokeRecord {
-        // Store raw for recoverability; optional simplification can be derived later.
+        // Persist raw samples for recoverability; live overlay uses filtered samples separately.
         return StrokeRecord(
             strokeId = UUID.randomUUID().toString(),
             pageId = pageId,
