@@ -55,6 +55,36 @@ class GestureArbiterTest {
         assertThat(arbiter.activeStrokePointerId()).isNull()
     }
 
+    @Test
+    fun pinchScale_isIncrementalNotCompounding() {
+        arbiter.setMode(GestureArbiter.Mode.NAVIGATE)
+        arbiter.onDown(t(1, 0f, 0f))
+        arbiter.onDown(t(2, 10f, 0f))
+        // Move past slop to 20mm span.
+        assertThat(arbiter.onMove(listOf(t(1, 0f, 0f), t(2, 20f, 0f))))
+            .isEqualTo(GestureArbiter.Action.PINCH)
+        val first = arbiter.pinchScaleFactor()
+        assertThat(first).isGreaterThan(1f)
+        // Hold steady — next factor must be ~1, not the absolute ratio again.
+        assertThat(arbiter.onMove(listOf(t(1, 0f, 0f), t(2, 20f, 0f))))
+            .isEqualTo(GestureArbiter.Action.PINCH)
+        val held = arbiter.pinchScaleFactor()
+        assertThat(held).isWithin(0.05f).of(1f)
+    }
+
+    @Test
+    fun pinchToPan_reseedsLastPanWithoutJump() {
+        arbiter.setMode(GestureArbiter.Mode.NAVIGATE)
+        arbiter.onDown(t(1, 0f, 0f))
+        arbiter.onDown(t(2, 20f, 0f))
+        arbiter.onMove(listOf(t(1, 0f, 0f), t(2, 30f, 0f)))
+        arbiter.pinchScaleFactor()
+        arbiter.onUp(2) // leave finger 1 at 0,0
+        assertThat(arbiter.onMove(listOf(t(1, 1f, 0f)))).isEqualTo(GestureArbiter.Action.PAN)
+        val (dx, _) = arbiter.panDeltaMm()
+        assertThat(dx).isWithin(0.01f).of(1f)
+    }
+
     private fun t(id: Int, x: Float, y: Float) =
         GestureArbiter.Touch(id, x, y, 0L)
 }

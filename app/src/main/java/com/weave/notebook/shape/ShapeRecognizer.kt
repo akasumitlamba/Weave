@@ -209,7 +209,11 @@ class ShapeRecognizer(
  */
 class ShapeHoldController(
     val recognizer: ShapeRecognizer = ShapeRecognizer(),
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    /**
+     * Optional override clock in the **same domain as [StrokeSample.tMs]** (MotionEvent uptime).
+     * When null, dwell uses sample timestamps only — never wall-clock [System.currentTimeMillis].
+     */
+    private val clock: (() -> Long)? = null
 ) {
     private var holdStartMs: Long? = null
     private var armed = true
@@ -221,8 +225,8 @@ class ShapeHoldController(
             clearPreview()
             return
         }
-        val now = clock()
         val end = samples.last()
+        val now = clock?.invoke() ?: end.tMs
         val stable = samples.takeLast(5).all {
             hypot(it.xMm - end.xMm, it.yMm - end.yMm) <= recognizer.holdRadiusMm
         }
@@ -231,7 +235,7 @@ class ShapeHoldController(
             clearPreview()
             return
         }
-        if (holdStartMs == null) holdStartMs = now
+        if (holdStartMs == null) holdStartMs = end.tMs
         if (recognizer.endpointStable(samples, now, holdStartMs!!)) {
             preview = recognizer.classify(samples)
         }

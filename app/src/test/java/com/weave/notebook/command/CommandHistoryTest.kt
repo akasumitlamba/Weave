@@ -16,14 +16,29 @@ class CommandHistoryTest {
         history.push(EditorCommand.AddStroke(stroke))
         val erased = StrokeEraser.hitTest(strokes, 5f, 0f, 2f)
         assertThat(erased).isEqualTo(stroke)
+        val erasedIdx = 0
         strokes.remove(erased)
-        history.push(EditorCommand.EraseStroke(erased!!))
+        history.push(EditorCommand.EraseStroke(erased!!, erasedIdx))
         val undo = history.undo()
         assertThat(undo).isInstanceOf(EditorCommand.EraseStroke::class.java)
-        strokes.add((undo as EditorCommand.EraseStroke).stroke)
+        val eraseCmd = undo as EditorCommand.EraseStroke
+        strokes.add(eraseCmd.index.coerceAtLeast(0), eraseCmd.stroke)
         assertThat(strokes).contains(stroke)
+        assertThat(strokes.indexOf(stroke)).isEqualTo(0)
         val redo = history.redo()
         assertThat(redo).isInstanceOf(EditorCommand.EraseStroke::class.java)
+    }
+
+    @Test
+    fun hitTestPath_findsStrokeAlongEraserDrag() {
+        val target = stroke("t", listOf(0f to 0f, 20f to 0f))
+        val eraserPath = listOf(
+            StrokeSample(0f, 5f, 0),
+            StrokeSample(10f, 0f, 1), // crosses target
+            StrokeSample(20f, 5f, 2)
+        )
+        val hits = StrokeEraser.hitTestPath(listOf(target), eraserPath, radiusMm = 1f)
+        assertThat(hits.map { it.strokeId }).containsExactly("t")
     }
 
     @Test

@@ -80,11 +80,20 @@ class InkCanvasView @JvmOverloads constructor(
 
     var inkEnabled: Boolean = true
         set(value) {
+            val previous = field
             field = value
-            arbiter.setMode(
+            val nextMode =
                 if (value) GestureArbiter.Mode.WRITE else GestureArbiter.Mode.NAVIGATE
-            )
+            if (arbiter.mode != nextMode || previous != value) {
+                // Mode/tool flips must cancel provisional ink; arbiter hardReset alone leaves
+                // RawInkPipeline stuck in DRAWING.
+                pipeline.onCancel()
+            }
+            arbiter.setMode(nextMode)
         }
+
+    /** When false, size changes preserve zoom/pan instead of fitting the page. */
+    var fitOnNextSizeChange: Boolean = true
 
     var onStrokeCommitted: ((StrokeRecord) -> Unit)? = null
 
@@ -100,7 +109,10 @@ class InkCanvasView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0) {
             viewport.setViewSize(w.toFloat(), h.toFloat())
-            viewport.fitPage()
+            if (fitOnNextSizeChange || oldw == 0 || oldh == 0) {
+                viewport.fitPage()
+                fitOnNextSizeChange = false
+            }
         }
     }
 
@@ -165,11 +177,19 @@ class InkCanvasView @JvmOverloads constructor(
                     }
                     GestureArbiter.Action.PINCH -> {
                         val factor = arbiter.pinchScaleFactor()
+                        val focus = arbiter.pinchFocusMm()
+                        val anchor = FloatArray(2)
+                        if (focus != null) {
+                            viewport.pageToScreen(focus.first, focus.second, anchor)
+                        } else {
+                            anchor[0] = width / 2f
+                            anchor[1] = height / 2f
+                        }
                         val newZoom = (viewport.zoom * factor).coerceIn(
                             ViewportTransform.MIN_ZOOM,
                             ViewportTransform.MAX_ZOOM
                         )
-                        viewport.setZoom(newZoom, width / 2f, height / 2f)
+                        viewport.setZoom(newZoom, anchor[0], anchor[1])
                     }
                     else -> Unit
                 }

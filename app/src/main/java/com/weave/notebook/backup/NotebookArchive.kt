@@ -105,19 +105,29 @@ object NotebookArchive {
             }
             if (version != MANIFEST_VERSION) return Result.Err("missing/invalid manifest")
             if (pageIds.isEmpty()) return Result.Err("no pages")
-            val created = store.createNote(title)
-            val auto = created.pageIds.first()
             for (oldId in pageIds) {
-                val spec = pageSpecs[oldId] ?: return Result.Err("missing page $oldId")
-                val newPage = store.addPage(created.noteId, spec.paperType, spec.ruleSpacingMm)
-                    ?: return Result.Err("page create failed")
-                val mapped = pageStrokes[oldId].orEmpty().map {
-                    it.copy(strokeId = UUID.randomUUID().toString(), pageId = newPage.pageId)
-                }
-                store.replacePageStrokes(newPage.pageId, mapped)
+                if (pageSpecs[oldId] == null) return Result.Err("missing page $oldId")
             }
-            store.deletePage(created.noteId, auto)
-            Result.Restored(created.noteId)
+
+            // Commit only after full validation — roll back the note if anything fails mid-import.
+            val created = store.createNote(title)
+            try {
+                val auto = created.pageIds.first()
+                for (oldId in pageIds) {
+                    val spec = pageSpecs[oldId]!!
+                    val newPage = store.addPage(created.noteId, spec.paperType, spec.ruleSpacingMm)
+                        ?: throw IllegalStateException("page create failed")
+                    val mapped = pageStrokes[oldId].orEmpty().map {
+                        it.copy(strokeId = UUID.randomUUID().toString(), pageId = newPage.pageId)
+                    }
+                    store.replacePageStrokes(newPage.pageId, mapped)
+                }
+                store.deletePage(created.noteId, auto)
+                Result.Restored(created.noteId)
+            } catch (t: Throwable) {
+                store.delete(created.noteId)
+                Result.Err(t.message ?: "restore failed")
+            }
         } catch (t: Throwable) {
             Result.Err(t.message ?: "restore failed")
         }
@@ -132,8 +142,33 @@ object NotebookArchive {
                 it.substring(0, i) to it.substring(i + 1)
             }
 
-    private fun escape(s: String): String = s.replace("\\", "\\\\").replace("\n", "\\n")
-    private fun unescape(s: String): String = s.replace("\\n", "\n").replace("\\\\", "\\")
+    internal fun escape(s: String): String = s.replace("\\", "\\\\").replace("\n", "\\n")
+
+    /** Left-to-right unescape so `\\n` stays backslash+n, not a newline. */
+    internal fun unescape(s: String): String {
+        val out = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    'n' -> {
+                        out.append('\n')
+                        i += 2
+                        continue
+                    }
+                    '\\' -> {
+                        out.append('\\')
+                        i += 2
+                        continue
+                    }
+                }
+            }
+            out.append(c)
+            i++
+        }
+        return out.toString()
+    }
 
     private fun isSafeId(id: String): Boolean =
         id.isNotBlank() && !id.contains("..") && !id.contains('/') && !id.contains('\\')

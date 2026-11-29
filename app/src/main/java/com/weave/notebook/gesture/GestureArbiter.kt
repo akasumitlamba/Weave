@@ -36,6 +36,7 @@ class GestureArbiter(
     private var awaitingFullLiftAfterMulti = false
     private var pinchActive = false
     private var pinchStartDistance = 0f
+    private var pinchPastSlop = false
     private var lastPanX = 0f
     private var lastPanY = 0f
 
@@ -52,6 +53,9 @@ class GestureArbiter(
         awaitingFullLiftAfterMulti = false
         pinchActive = false
         pinchStartDistance = 0f
+        pinchPastSlop = false
+        lastPanX = 0f
+        lastPanY = 0f
     }
 
     fun onDown(touch: Touch): Action {
@@ -124,9 +128,19 @@ class GestureArbiter(
             }
             else -> Action.NONE
         }
+        // Pinch → one finger: re-seed pan so the next MOVE does not jump.
+        if (contacts.size == 1) {
+            val remaining = contacts.values.first()
+            lastPanX = remaining.xMm
+            lastPanY = remaining.yMm
+            pinchActive = false
+            pinchStartDistance = 0f
+            pinchPastSlop = false
+        }
         if (contacts.isEmpty()) {
             strokeOwnerId = null
             pinchActive = false
+            pinchPastSlop = false
         }
         return action
     }
@@ -148,10 +162,23 @@ class GestureArbiter(
         return dx to dy
     }
 
+    /**
+     * Incremental scale since the last consumed pinch sample.
+     * Advances [pinchStartDistance] so a held steady pinch does not compound.
+     */
     fun pinchScaleFactor(): Float {
         if (contacts.size < 2 || pinchStartDistance <= 0f) return 1f
         val dist = currentPinchDistance()
-        return (dist / pinchStartDistance).coerceIn(0.5f, 2f)
+        val factor = (dist / pinchStartDistance).coerceIn(0.5f, 2f)
+        pinchStartDistance = dist
+        return factor
+    }
+
+    /** Screen/page midpoint of the two active pinch contacts, or null. */
+    fun pinchFocusMm(): Pair<Float, Float>? {
+        if (contacts.size < 2) return null
+        val pts = contacts.values.toList()
+        return (pts[0].xMm + pts[1].xMm) / 2f to (pts[0].yMm + pts[1].yMm) / 2f
     }
 
     private fun navigateMove(): Action {
@@ -167,6 +194,7 @@ class GestureArbiter(
 
     private fun beginPinchTracking() {
         pinchActive = true
+        pinchPastSlop = false
         pinchStartDistance = currentPinchDistance()
     }
 
@@ -178,6 +206,10 @@ class GestureArbiter(
 
     private fun pinchMoved(): Boolean {
         if (pinchStartDistance <= 0f) return false
-        return kotlin.math.abs(currentPinchDistance() - pinchStartDistance) >= pinchSlopMm
+        if (kotlin.math.abs(currentPinchDistance() - pinchStartDistance) >= pinchSlopMm) {
+            pinchPastSlop = true
+        }
+        // Stay in PINCH after slop even when distance is held steady (incremental scale ~1).
+        return pinchPastSlop
     }
 }

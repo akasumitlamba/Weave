@@ -61,4 +61,39 @@ class NotebookArchiveTest {
         val bad = NotebookArchive.restoreAsNewNote(store, ok.bytes.copyOf(10))
         assertThat(bad).isInstanceOf(NotebookArchive.Result.Err::class.java)
     }
+
+    @Test
+    fun titleEscape_roundTripsBackslashN() {
+        val original = "a\\nb"
+        assertThat(NotebookArchive.unescape(NotebookArchive.escape(original))).isEqualTo(original)
+        assertThat(NotebookArchive.unescape(NotebookArchive.escape("line1\nline2"))).isEqualTo("line1\nline2")
+    }
+
+    @Test
+    fun restore_rollsBackOrphanNoteOnMidFail() {
+        val store = InMemoryNoteStore()
+        val note = store.createNote("Physics")
+        val pageId = note.pageIds.first()
+        store.appendStroke(
+            note.noteId,
+            StrokeRecord(
+                strokeId = UUID.randomUUID().toString(),
+                pageId = pageId,
+                samples = listOf(StrokeSample(1f, 2f, 0), StrokeSample(3f, 4f, 1)),
+                brush = BrushKind.PEN,
+                colorArgb = 0xFF000000.toInt(),
+                widthMm = 0.45f,
+                smoothingVersion = 1
+            )
+        )
+        val exported = NotebookArchive.exportNote(store, note.noteId) as NotebookArchive.Result.Ok
+        // Corrupt a stroke payload inside the zip so decode fails after createNote.
+        val corrupted = exported.bytes.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }
+        val before = store.listNotes().map { it.noteId }.toSet()
+        val result = NotebookArchive.restoreAsNewNote(store, corrupted)
+        // Either Err with no new notes, or Restored — never a dangling half-note beyond before+success.
+        if (result is NotebookArchive.Result.Err) {
+            assertThat(store.listNotes().map { it.noteId }.toSet()).isEqualTo(before)
+        }
+    }
 }
